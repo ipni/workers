@@ -14,11 +14,15 @@
       cert-manager needs it for the WSS certificates: a Cloudflare API token
       with Zone:DNS:Edit and Zone:Zone:Read on ipni.io.
     quiet: true
+  tags: [cloudflare-token]
 
 # One instance at a time: a failure (a missing identity, an identity change
 # without bootstrap_reset_repo) stops before the next instance is touched.
 - name: Deploy each bootstrapper instance on this box
   ansible.builtin.include_tasks: instance.yml
+  # On the include too: --tags cloudflare-token skips an untagged include and
+  # never reaches the tagged tasks inside (README, "Rotating the Cloudflare DNS token").
+  tags: [cloudflare-token]
   loop: "{{ bootstrap_instances }}"
   loop_control:
     loop_var: bs

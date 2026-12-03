@@ -1849,6 +1849,40 @@ backups of the previous vaults belong in the secret store too.
 Edit in place with `ansible-vault edit <file>`. The playbooks fail early with
 the variable's name when one is missing.
 
+### Rotating the Cloudflare DNS token
+
+`vault_cloudflare_dns_token` is the token cert-manager uses for its DNS-01
+challenges: the bootstrappers' WSS certificates, `pin.ipni.io`, and the
+monitoring hub's certificate on lith-1. It needs **Zone:Zone:Read and
+Zone:DNS:Edit on `ipni.io`**, in the Cloudflare account that holds the zone.
+Without Zone:Read, `tokens/verify` still says `active` but cert-manager finds
+no zone ("Found no Zones for domain _acme-challenge..."). A token does not
+follow a zone to another account.
+
+To roll it, put the new value in `group_vars/ipfs_nodes/vault.yml` and in the
+`CLOUDFLARE_DNS_TOKEN` repository secret (or CI puts the old one back), then
+write only the `cloudflare-api-token` Secrets:
+
+```bash
+ansible-playbook bootstrap.yml --tags cloudflare-token --check --diff
+ansible-playbook bootstrap.yml --tags cloudflare-token   # every bootstrap instance's namespace
+ansible-playbook content.yml   --tags cloudflare-token   # content (pin.ipni.io)
+ansible-playbook platform.yml  --tags cloudflare-token   # monitoring, lith-1 only
+```
+
+The tag selects the Secret task, the read-only checks its conditions use and
+the includes that lead to them, nothing else: no rollout, restart, pinning or
+peering check. `no_log` hides the value; a changed Secret shows as `changed`.
+cert-manager reads the Secret on its next retry (up to 30 minutes) and Envoy
+picks up a renewed certificate without a restart.
+
+A challenge that was being cleaned up while the old token was in place stays
+stuck on its finalizer (`Error cleaning up challenge: Found no Zones...`) and
+blocks a new Order with the same name. Delete its CertificateRequest
+(`k3s kubectl delete certificaterequest -n <ns> <name> --wait=false`):
+cert-manager issues the next one under a new name, and the current
+certificate keeps being served until it is replaced.
+
 The password fact is set with `no_log: true`, so the root password does not
 appear in output even at `-vvv`.
 
