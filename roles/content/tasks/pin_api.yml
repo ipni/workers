@@ -12,6 +12,7 @@
   register: content_cm_crd
   changed_when: false
   check_mode: false
+  tags: [cloudflare-token]
 
 - name: Fail unless cert-manager and its Cloudflare token are available
   ansible.builtin.assert:
@@ -22,6 +23,7 @@
       The pinning certificate needs cert-manager (installed by bootstrap.yml) and
       vault_cloudflare_dns_token (group_vars/ipfs_nodes/vault.yml, Zone:DNS:Edit on ipni.io).
     quiet: true
+  tags: [cloudflare-token]
 
 # On a first --check the namespace does not exist yet, so nothing in it can be
 # dry-run.
@@ -42,6 +44,7 @@
           data:
             api-token: "{{ vault_cloudflare_dns_token | b64encode }}"
       no_log: true
+      tags: [cloudflare-token]
 
     - name: Create the Let's Encrypt issuers
       kubernetes.core.k8s:

@@ -5,6 +5,9 @@
 
 - name: Prepare the monitoring hub
   ansible.builtin.include_tasks: hub.yml
+  # On the include too: --tags cloudflare-token skips an untagged include and
+  # never reaches the tagged tasks inside (README, "Rotating the Cloudflare DNS token").
+  tags: [cloudflare-token]
   when: inventory_hostname == argocd_hub
 
 - name: Prepare the Healthchecks box

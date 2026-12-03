@@ -11,6 +11,7 @@
       vault_cloudflare_dns_token is not set (group_vars/ipfs_nodes/vault.yml).
       cert-manager needs it for the monitoring certificate, as for the WSS one.
     quiet: true
+  tags: [cloudflare-token]
 
 # The same pinned list as the route-origin allowlist on 443; platform.yml reads
 # it from roles/route_origin/defaults.
@@ -43,6 +44,7 @@
   register: monitoring_ns
   changed_when: false
   check_mode: false
+  tags: [cloudflare-token]
 
 - name: Ensure the monitoring namespace exists
   kubernetes.core.k8s:
@@ -69,3 +71,4 @@
   # dry-run create of the Secret fails with "namespace not found".
   when: not (ansible_check_mode and not monitoring_ns.stdout)
   no_log: true
+  tags: [cloudflare-token]

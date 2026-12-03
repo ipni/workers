@@ -212,6 +212,7 @@
   register: bootstrap_ns
   changed_when: false
   check_mode: false
+  tags: [cloudflare-token]
 
 - name: "Ensure the {{ bootstrap_namespace }} namespace exists"
   kubernetes.core.k8s:
@@ -232,6 +233,7 @@
   register: bootstrap_cm_crd
   changed_when: false
   check_mode: false
+  tags: [cloudflare-token]
 
 # On a first --check neither the namespace nor cert-manager's CRDs exist, so
 # the objects below cannot even be dry-run.
@@ -252,6 +254,7 @@
           data:
             api-token: "{{ vault_cloudflare_dns_token | b64encode }}"
       no_log: true
+      tags: [cloudflare-token]
 
     # Both issuers always exist; bootstrap_wss_issuer picks one. DNS-01 because
     # the only open port that could answer HTTP-01 (:443) is Cloudflare-only.

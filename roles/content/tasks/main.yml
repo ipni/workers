@@ -202,6 +202,7 @@
   register: content_ns
   changed_when: false
   check_mode: false
+  tags: [cloudflare-token]
 
 - name: Ensure the content namespace exists
   kubernetes.core.k8s:
@@ -397,6 +398,9 @@
 
 - name: Publish the pinning API over TLS
   ansible.builtin.include_tasks: pin_api.yml
+  # On the include too: --tags cloudflare-token skips an untagged include and
+  # never reaches the tagged tasks inside (README, "Rotating the Cloudflare DNS token").
+  tags: [cloudflare-token]
 
 - name: Publish the read-only gateway over TLS
   ansible.builtin.include_tasks: gateway.yml
