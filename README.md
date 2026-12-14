@@ -1703,6 +1703,84 @@ pending entries first, then entries with a CID the cluster does not hold, then
 the pinned entries with per-peer status and DNSLink drift, followed by the raw
 `ipfs-cluster-ctl pin ls` and `status`.
 
+### Content backup
+
+Three boxes holding every pin is replication, not a backup: an unpin on any
+box reaches all three, and losing the boxes or their provider loses the lot.
+Some of it exists nowhere else: `dist.ipfs.tech` (the origin behind its
+Worker), the `upstream-cluster` sites recovered from the retired collab
+cluster, and users' pins through `pin.ipni.io`, which are not in `pinset.yml`.
+
+So a CronJob, `content-backup` (`k8s/content-backup`, `roles/content/tasks/backup.yml`),
+copies the pins to S3 every day at 03:17 UTC, from **one** box
+(`content_backup_box`, chic-1: every box holds every pin, and it is closest
+to the bucket in us-east-2):
+
+- **One CAR per pinned root CID**, at `cars/<cid>.car`, exported with
+  `ipfs dag export` from the content node's own kubo, offline (a pinned DAG
+  is all local). A CID's content never changes, so a CAR already there is never
+  uploaded again: a run with nothing new only lists the bucket, and a new
+  `dist.ipfs.tech` release uploads its ~128 GB once. The first run uploads
+  everything (133 GB on sing-1, 2026-12-14).
+- **The pinset**, with names and metadata, at `pinsets/<date>.ndjson` (the
+  cluster's `/allocations`), so the users' pins are recorded somewhere besides
+  the cluster.
+- **Nothing truncated reaches `cars/`.** Each CAR is streamed to `incoming/`
+  and moved to `cars/` only when the export exited cleanly; the `ipfs` CLI
+  fails on an error part way through the stream. A failed CID is named in the
+  log and fails the Job; the next run tries it again.
+- CARs are stored as Glacier Instant Retrieval (`content_backup_storage_class`):
+  cheap to keep, readable in milliseconds when needed.
+
+The bucket (`ipni-content-backup`, versioned) and its writer, the IAM user
+`ipni-content-backup-writer`, are Terraform in ipni/terraform-deployments,
+`aws/content-backup`, applied by hand. The writer can add and read but not
+delete anything outside `incoming/`, so a compromised box cannot remove the
+backup; an overwrite keeps the previous version for 90 days.
+
+**Turning it on.** Apply `aws/content-backup`, create the writer's access key
+(`aws iam create-access-key --user-name ipni-content-backup-writer`, see that
+stack's README), and put it in `group_vars/ipfs_nodes/vault.yml` as
+`vault_content_backup_aws_access_key_id` and
+`vault_content_backup_aws_secret_access_key`. Then:
+
+```bash
+ansible-playbook content.yml -l chic-1 --check --diff   # the Secret and the CronJob, nothing else
+ansible-playbook content.yml -l chic-1
+k3s kubectl -n content create job --from=cronjob/content-backup content-backup-first   # don't wait for 03:17
+k3s kubectl -n content logs -f job/content-backup-first
+```
+
+Until the key is in the vault, `content.yml` leaves the backup box as it is and
+says so: vaults are per-operator copies, and an older copy must not remove a
+working backup. Moving `content_backup_box` removes the CronJob and its Secret
+from the old box on the next full run.
+
+**Is it working?** `k3s kubectl -n content get cronjob,jobs` on the backup box:
+the last Job succeeded, within the day. The log ends with
+`pins: <n>, uploaded this run: <n>, failed: none`.
+
+**Restoring.** From a machine with read access to the bucket:
+
+```bash
+aws s3 cp s3://ipni-content-backup/pinsets/<date>.ndjson .      # what was pinned, under which names
+aws s3 cp s3://ipni-content-backup/cars/<cid>.car .
+```
+
+On a content box, stream it into kubo (no copy on disk) and pin it in the
+cluster, which spreads it to the other boxes:
+
+```bash
+k3s kubectl -n content exec -i deploy/content -c kubo -- \
+  ipfs --api=/ip4/127.0.0.1/tcp/5021 dag import --pin-roots=false < <cid>.car
+k3s kubectl -n content exec deploy/content -c cluster -- \
+  ipfs-cluster-ctl --host /ip4/127.0.0.1/tcp/9094 pin add --name <name> <cid>
+```
+
+For a whole lost cluster, rebuild the boxes, run `content.yml` (which re-pins
+`pinset.yml` from the network where it can), then import whatever is still
+missing from the CARs, `dist.ipfs.tech` and the users' pins first.
+
 ## Argo CD and monitoring
 
 Monitoring (Prometheus, Loki, Alertmanager, Grafana, Alloy on every box) lives
@@ -1838,7 +1916,7 @@ DNS.
 | File | Variables |
 |------|-----------|
 | `host_vars/<box>/vault.yml` | `vault_root_password`, `vault_console_password` (provider console), `vault_bootstrap_privkey`, `vault_bootstrap_api_token`, `vault_content_cluster_privkey`, `vault_content_kubo_privkey`; on chic-1 also `vault_bootstrap_b_privkey`, `vault_bootstrap_b_api_token` |
-| `group_vars/ipfs_nodes/vault.yml` | `vault_route_origin_tls_key`, `vault_origin_pull_ca_key`, `vault_origin_pull_client_key`, `vault_cloudflare_dns_token`, `vault_content_cluster_secret`, `vault_content_pin_users` (remote pinning users, see "Remote pinning"), `vault_argocd_age_key` and optionally `vault_argocd_repo_ssh_key` (see "Argo CD and monitoring") |
+| `group_vars/ipfs_nodes/vault.yml` | `vault_route_origin_tls_key`, `vault_origin_pull_ca_key`, `vault_origin_pull_client_key`, `vault_cloudflare_dns_token`, `vault_content_cluster_secret`, `vault_content_pin_users` (remote pinning users, see "Remote pinning"), `vault_content_backup_aws_access_key_id` and `vault_content_backup_aws_secret_access_key` (optional, see "Content backup"), `vault_argocd_age_key` and optionally `vault_argocd_repo_ssh_key` (see "Argo CD and monitoring") |
 
 The per-box files were generated from a plaintext `servers.txt` by
 `scripts/bootstrap-vault.sh`; that file was never committed and has since been
@@ -2049,6 +2127,7 @@ k8s/bootstrap/            kubo bootstrapper manifests (deployment, repo PVC)
 k8s/bootstrap-wss/        Envoy TLS proxy for the bootstrappers' WSS listener
 k8s/content/              content cluster node manifests (kubo + ipfs-cluster, repo PVC)
 k8s/content-pin/          Envoy TLS proxy for the content cluster's remote pinning API (pin.ipni.io)
+k8s/content-backup/       CronJob that copies the content cluster's pins to S3 as CAR files (one box)
 roles/content/            content firewall, identity preflight, kubo config + cluster Secrets, deploy, checks, pinset loading
   files/kubo-config.json  base content kubo config (no identity)
   vars/pinset.yml         the content cluster's pinset (IPFS Project websites), source of truth

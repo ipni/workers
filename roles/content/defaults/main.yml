@@ -118,3 +118,30 @@ content_size_gate_allow: [dist.ipfs.tech]
 # (pinset.yml recommends dropping saftproject.com as not an IPFS Project site;
 # it is kept because it is tens of MB and was in the upstream list.)
 content_pin_exclude: []
+
+# ---------------------------------------------------------------------------
+# Off-box backup (k8s/content-backup, tasks/backup.yml): a CronJob on ONE box
+# exports every pin as a CAR file to S3, once per CID, plus the day's pinset.
+# Every box holds every pin, so one box is enough; chic-1 is the closest to
+# the bucket's region. The bucket and the writer's IAM user are Terraform in
+# ipni/terraform-deployments (aws/content-backup); the writer's key is
+# vault_content_backup_aws_access_key_id / _secret_access_key in
+# group_vars/ipfs_nodes/vault.yml. Without the key the backup is left as it
+# is and the run says so. See the README, "Content backup".
+# ---------------------------------------------------------------------------
+content_backup_box: chic-1
+content_backup_bucket: ipni-content-backup
+content_backup_region: us-east-2
+# 03:17 UTC daily. A run with nothing new only lists the bucket and saves the
+# pinset; a new dist.ipfs.tech release uploads ~128 GB.
+content_backup_schedule: "17 3 * * *"
+# Glacier Instant Retrieval: a fraction of Standard's price for data that is
+# only read in a restore, still readable in milliseconds. 90-day minimum, which
+# CARs (never rewritten) always meet.
+content_backup_storage_class: GLACIER_IR
+# rclone/rclone 1.76.1 (2026-12-09, the latest release; checked 2026-12-14),
+# multi-arch index. Only its static binary is used, copied into the kubo
+# container (k8s/content-backup/cronjob.yaml.j2).
+content_backup_rclone_image:
+  name: rclone/rclone
+  digest: sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134

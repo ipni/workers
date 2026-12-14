@@ -1,0 +1,39 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Off-box backup of the content cluster (k8s/content) to S3, on the one box
+# named by content_backup_box. See backup.sh and the README, "Content backup".
+namespace: content
+
+resources:
+  - cronjob.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: content-backup
+      app.kubernetes.io/part-of: ipfs-workers
+
+images:
+  # The same kubo as the content node (content_kubo_image), for an `ipfs` CLI
+  # that speaks its RPC API.
+  - name: kubo
+    newName: {{ content_kubo_image.name }}
+    digest: {{ content_kubo_image.digest }}
+  - name: rclone
+    newName: {{ content_backup_rclone_image.name }}
+    digest: {{ content_backup_rclone_image.digest }}
+
+# A fixed name, not a hash suffix: a CronJob reads the script at each run, so
+# an update in place reaches the next run without a rollout, and nothing is
+# left to prune (roles/content sets kustomize_prune_configmaps: false, since
+# the pruner only sees ConfigMaps that Deployments reference).
+configMapGenerator:
+  - name: content-backup-script
+    files:
+      - backup.sh
+    options:
+      disableNameSuffixHash: true
+
+# The S3 credentials Secret (content-backup-s3) is NOT here: roles/content
+# creates it from ansible-vault.

@@ -1,0 +1,74 @@
+---
+# Off-box backup: the content-backup CronJob (k8s/content-backup) on the one
+# box named by content_backup_box copies every pin to S3 as a CAR file. Every
+# box holds every pin, so one box is enough. The bucket is Terraform in
+# ipni/terraform-deployments (aws/content-backup).
+#
+# Without the writer's key in the vault, nothing is changed on the backup box:
+# vaults are per-operator copies, and a run from a copy that predates the key
+# must not remove a backup that is working.
+
+- name: Decide whether this box runs the content backup
+  ansible.builtin.set_fact:
+    content_backup_here: "{{ inventory_hostname == content_backup_box }}"
+    content_backup_has_key: >-
+      {{ (vault_content_backup_aws_access_key_id | default('') | length > 0)
+         and (vault_content_backup_aws_secret_access_key | default('') | length > 0) }}
+
+- name: Say that the content backup is left as it is
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: content backup NOT deployed or changed -
+      vault_content_backup_aws_access_key_id and _secret_access_key are not in
+      group_vars/ipfs_nodes/vault.yml (README, "Content backup").
+  when: content_backup_here and not content_backup_has_key
+
+- name: Deploy the content backup
+  when:
+    - content_backup_here
+    - content_backup_has_key
+    - not ansible_check_mode or (content_ns.stdout | length > 0)
+  block:
+    - name: Install the content backup's S3 credentials as a Secret
+      kubernetes.core.k8s:
+        kubeconfig: /etc/rancher/k3s/k3s.yaml
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          type: Opaque
+          metadata:
+            name: content-backup-s3
+            namespace: content
+          data:
+            access-key-id: "{{ vault_content_backup_aws_access_key_id | b64encode }}"
+            secret-access-key: "{{ vault_content_backup_aws_secret_access_key | b64encode }}"
+      no_log: true
+
+    - name: Deploy the content backup CronJob
+      ansible.builtin.include_role:
+        name: kustomize_apply
+      vars:
+        kustomize_app: content-backup
+        kustomize_namespace: content
+        kustomize_deployment: ""  # a CronJob: no rollout to wait for
+        kustomize_prune_configmaps: false  # see k8s/content-backup/kustomization.yaml.j2
+
+# A box that is not (or no longer) the backup box runs none of it.
+- name: Remove the content backup from boxes that do not run it
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    state: absent
+    api_version: "{{ item.api_version }}"
+    kind: "{{ item.kind }}"
+    name: "{{ item.name }}"
+    namespace: content
+  loop:
+    - { api_version: batch/v1, kind: CronJob, name: content-backup }
+    - { api_version: v1, kind: ConfigMap, name: content-backup-script }
+    - { api_version: v1, kind: Secret, name: content-backup-s3 }
+  loop_control:
+    label: "{{ item.kind }}/{{ item.name }}"
+  when:
+    - not content_backup_here
+    - not ansible_check_mode or (content_ns.stdout | length > 0)

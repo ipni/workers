@@ -405,6 +405,9 @@
 - name: Publish the read-only gateway over TLS
   ansible.builtin.include_tasks: gateway.yml
 
+- name: Back up the pins to S3
+  ansible.builtin.include_tasks: backup.yml
+
 # ---------------------------------------------------------------------------
 # Pinset. roles/content/vars/pinset.yml is the source of truth. It is read
 # fresh on every run and may be mid-edit (recovered entries gaining CIDs), so
