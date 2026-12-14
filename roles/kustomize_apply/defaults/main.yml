@@ -2,7 +2,8 @@
 # Required, set by the including role:
 #   kustomize_app         directory name under k8s/ (also the staging prefix)
 #   kustomize_namespace   namespace the kustomization targets
-#   kustomize_deployment  deployment whose rollout to wait for
+#   kustomize_deployment  deployment whose rollout to wait for, or "" for an
+#                         app with none (a CronJob): nothing is waited for
 
 # Where manifests are placed on the node before `kubectl apply -k`.
 kustomize_dest: "/etc/ipfs-workers/k8s/{{ kustomize_app }}"

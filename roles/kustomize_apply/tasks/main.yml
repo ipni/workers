@@ -162,7 +162,7 @@
     # only things that change it are the pod template (image digest, or a
     # generated ConfigMap's hash suffix), and a changed template rolls the pod.
     kustomize_deployment_rolled: >-
-      {{ (not ansible_check_mode)
+      {{ (not ansible_check_mode) and (kustomize_deployment | length > 0)
          and (kustomize_apply.stdout is search('deployment[.]apps/' ~ kustomize_deployment ~ ' (created|configured)')) }}
 
 - name: "Show what the {{ kustomize_app }} apply did"
@@ -180,7 +180,9 @@
       - "deployment/{{ kustomize_deployment }}"
       - "--timeout={{ kustomize_rollout_timeout }}"
   changed_when: false
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - kustomize_deployment | length > 0
 
 # ---------------------------------------------------------------------------
 # Prune superseded generated ConfigMaps, unless the including role defers it.
