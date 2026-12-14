@@ -6,7 +6,7 @@ metadata:
 spec:
   schedule: "{{ content_backup_schedule }}"
   timeZone: Etc/UTC
-  # The first run uploads everything (~133 GB); never start a second over it.
+  # The first run uploads everything (~131 GB); never start a second over it.
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3

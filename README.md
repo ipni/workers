@@ -1721,7 +1721,9 @@ to the bucket in us-east-2):
   is all local). A CID's content never changes, so a CAR already there is never
   uploaded again: a run with nothing new only lists the bucket, and a new
   `dist.ipfs.tech` release uploads its ~128 GB once. The first run uploads
-  everything (133 GB on sing-1, 2026-12-14).
+  everything: about 131 GB (sing-1, 2026-12-14: 129 GB pinned, 128 GB of it
+  `dist.ipfs.tech`; each CAR is complete, so the 2.2 GB the ipfs-blog
+  snapshots share is uploaded more than once).
 - **The pinset**, with names and metadata, at `pinsets/<date>.ndjson` (the
   cluster's `/allocations`), so the users' pins are recorded somewhere besides
   the cluster.
