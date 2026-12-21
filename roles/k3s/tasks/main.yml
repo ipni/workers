@@ -127,6 +127,26 @@
     owner: root
     group: root
 
+# Only on a box with common_dns_servers (roles/common). By default k3s hands
+# kubelet /run/systemd/resolve/resolv.conf, which lists every server resolved
+# knows, the link's included: on indexers-amst1 that kept Cherry's dead
+# resolvers in CoreDNS's upstreams after the host stopped using them, and
+# pod lookups still failed now and then (2026-12-21). No search line either:
+# the host's `localdomain` only sent pods' search-list queries upstream.
+# CoreDNS reads this when its pod starts, so restart it after a change.
+- name: Write the resolv.conf kubelet hands CoreDNS
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/resolv.conf
+    mode: "0644"
+    owner: root
+    group: root
+    content: |
+      # Managed by Ansible (roles/k3s, from common_dns_servers).
+      {% for server in common_dns_servers | default([]) %}
+      nameserver {{ server }}
+      {% endfor %}
+  when: common_dns_servers | default([]) | length > 0
+
 - name: Write k3s server configuration
   ansible.builtin.copy:
     dest: /etc/rancher/k3s/config.yaml
@@ -151,6 +171,10 @@
       # Encrypt Secrets at rest (AES-CBC). On an existing cluster this is only
       # added as part of the procedure above.
       secrets-encryption: true
+      {% if common_dns_servers | default([]) | length > 0 %}
+      # Upstream DNS for CoreDNS and dnsPolicy: Default pods (see above).
+      resolv-conf: /etc/rancher/k3s/resolv.conf
+      {% endif %}
   register: k3s_config
 
 # Vendored from https://get.k3s.io on 2026-09-16 (sha256
