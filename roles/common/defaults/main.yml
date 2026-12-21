@@ -73,5 +73,6 @@ common_apt_refresh_stamp: /var/lib/apt/periodic/ipni-update-success-stamp
 # query to these (Domains=~.) and not to the provider's link servers. For a box
 # whose provider resolvers have stopped answering: indexers-amst1's,
 # 10.100.0.53 and .54, timed out on 2026-12-21 while 1.1.1.1 and 9.9.9.9
-# answered (host_vars/indexers-amst1).
+# answered (host_vars/indexers-amst1). roles/k3s gives kubelet, and so
+# CoreDNS, the same list, without the link's servers.
 common_dns_servers: []
