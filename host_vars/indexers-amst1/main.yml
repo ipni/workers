@@ -3,6 +3,15 @@
 # it to its inventory name, indexers-amst1, the hostname and the k3s node name.
 site: amsterdam           # the location, for the site= node label
 
+# Cherry's resolvers here (10.100.0.53 and .54) stopped answering by
+# 2026-12-21: CoreDNS timed out on every outside name, so pods could not reach
+# github.com, sf.cid.contact or the S3 ad bucket, and every blackbox probe from
+# this box failed. 1.1.1.1 and 9.9.9.9 answered from the box. Back to the
+# provider's (delete this) once theirs answer again.
+common_dns_servers:
+  - 1.1.1.1
+  - 9.9.9.9
+
 # The indexer layout (README, "Indexer boxes"), installed by hand first: Debian
 # 13 on an md RAID1 (ext4, /, 300 GB) over partition 2 of the three 15.36 TB NVMe
 # disks, the rest of each disk left unallocated, all three switched to

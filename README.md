@@ -2103,7 +2103,9 @@ turn an unrelated pull request red.
       neither the 20 GiB nor the 100 GiB claim.
 - [ ] Optional: every box's host `resolv.conf` lists its two provider
       nameservers twice, so kubelet warns and keeps only three entries. DNS
-      works; de-duplicating would silence the warning.
+      works; de-duplicating would silence the warning. Not on indexers-amst1,
+      whose provider resolvers stopped answering (2026-12-21): it uses public
+      ones instead (`common_dns_servers` in its host_vars).
 
 ## Layout
 

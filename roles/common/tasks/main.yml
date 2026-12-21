@@ -12,6 +12,42 @@
     line: "127.0.1.1 {{ inventory_hostname }}"
     state: present
 
+# Off unless common_dns_servers is set (see defaults/main.yml for why). Before
+# the apt refresh below, which needs names to resolve, and flushed at once so
+# systemd-resolved is using the new servers by then.
+- name: Ensure the resolved drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: common_dns_servers | length > 0
+
+- name: Send DNS to our own choice of resolvers
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/50-ipni-dns.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (roles/common, common_dns_servers).
+      [Resolve]
+      DNS={{ common_dns_servers | join(' ') }}
+      Domains=~.
+  when: common_dns_servers | length > 0
+  notify: Restart systemd-resolved
+
+- name: Stop sending DNS to our own choice of resolvers
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d/50-ipni-dns.conf
+    state: absent
+  when: common_dns_servers | length == 0
+  notify: Restart systemd-resolved
+
+- name: Restart systemd-resolved now if its servers changed
+  ansible.builtin.meta: flush_handlers
+
 - name: Read current timezone
   ansible.builtin.command: timedatectl show --property=Timezone --value
   register: current_tz
