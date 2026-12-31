@@ -39,9 +39,12 @@ spec:
             - name: tools
               image: rclone
               command: [cp, /usr/local/bin/rclone, /etc/ssl/certs/ca-certificates.crt, /tools/]
+              # The page cache of the files cp writes counts against the limit:
+              # at 64Mi the kernel sometimes OOM-killed it (chic-1,
+              # 2026-12-31). 256Mi is all the tools volume may hold.
               resources:
                 requests: { cpu: 10m, memory: 16Mi }
-                limits: { memory: 64Mi }
+                limits: { memory: 256Mi }
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
